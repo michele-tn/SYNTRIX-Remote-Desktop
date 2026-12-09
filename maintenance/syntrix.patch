@@ -1,0 +1,1045 @@
+diff --git a/flutter/assets/icon.svg b/flutter/assets/icon.svg
+index 4d43f8bcdd38dd141cb95f8387f1480f29957125..2431321aae5913a8fb58980d5c876dd26e6b2240 100644
+--- a/flutter/assets/icon.svg
++++ b/flutter/assets/icon.svg
+@@ -1 +1,6 @@
+-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" viewBox="66.993 897.484 26 26"><linearGradient id="a" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.301 0 0 26.331 90.674 911.757)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0071ff"/><stop offset="1" stop-color="#00bfe1"/></linearGradient><defs><linearGradient xlink:href="#a" id="b" x1=".148" x2=".845" y1=".851" y2=".154" gradientTransform="matrix(26.00048 0 0 25.99935 66.993 897.485)" gradientUnits="userSpaceOnUse"/></defs><path fill="url(#b)" d="m89.318 903.552-2.135 2.122c-.376.337-.558.879-.347 1.337 1.422 2.976.882 6.524-1.452 8.856-2.335 2.331-5.887 2.87-8.866 1.449-.439-.197-.954-.03-1.292.312l-2.17 2.167a1.154 1.154 0 0 0 .208 1.81 13.005 13.005 0 0 0 15.91-1.912 12.97 12.97 0 0 0 1.956-15.887 1.154 1.154 0 0 0-1.812-.254zm-18.467-2.305a12.969 12.969 0 0 0-2.02 15.885 1.154 1.154 0 0 0 1.812.254l2.124-2.11c.385-.336.572-.884.359-1.348-1.423-2.976-.884-6.524 1.451-8.856 2.334-2.332 5.887-2.871 8.866-1.45.434.194.942.033 1.281-.3l2.182-2.18a1.152 1.152 0 0 0-.208-1.81 13.009 13.009 0 0 0-15.893 1.973z"/></svg>
+\ No newline at end of file
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
++  <title>SYNTRIX Remote</title>
++  <polygon fill="#111D33" points="3,0 13,0 16,3 16,13 13,16 3,16 0,13 0,3"/>
++  <polygon fill="#66C7FF" points="3,5 5,3 12,3 12,7 9,7 9,5 6,5 4,7 3,7"/>
++  <polygon fill="#FFFFFF" points="13,11 11,13 4,13 4,9 7,9 7,11 10,11 12,9 13,9"/>
++</svg>
+diff --git a/flutter/lib/consts.dart b/flutter/lib/consts.dart
+index 3064a91a69f4d6a438da55f40da5fab6330094f4..ee9772fbe0ebfc6bc5ad476dbec87595954bd52a 100644
+--- a/flutter/lib/consts.dart
++++ b/flutter/lib/consts.dart
+@@ -177,6 +177,7 @@ const String kOptionEnableConfirmClosingTabs = "enable-confirm-closing-tabs";
+ const String kOptionEnablePortForwardMux = "enable-port-forward-mux";
+ const String kOptionAllowAlwaysSoftwareRender = "allow-always-software-render";
+ const String kOptionEnableCheckUpdate = "enable-check-update";
++const String kOptionCmVisibleWhenIdle = 'syntrix-cm-visible-when-idle';
+ const String kOptionAllowAutoUpdate = "allow-auto-update";
+ const String kOptionAllowRemoveWallpaper = "allow-remove-wallpaper";
+ const String kOptionStopService = "stop-service";
+diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
+index 77d445fc1761225acab81556ba45c3e0f0f89b0f..7faffb091e225505945fbc3ff6d2c2c16c86be06 100644
+--- a/flutter/lib/desktop/pages/desktop_setting_page.dart
++++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
+@@ -720,6 +720,18 @@ class _GeneralState extends State<_General> {
+         ).marginOnly(left: _kCheckBoxLeftMargin * 3),
+       ));
+     }
++    if (!incomingOnly) {
++      // SYNTRIX: these controller actions are hidden by default; clear a box to show the action again.
++      children.addAll(_syntrixHiddenActions.map((action) => _OptionCheckBox(
++            context,
++            action.$1,
++            action.$2,
++            isServer: false,
++            optGetter: () => bind.mainGetBuildinOption(key: action.$2) == 'Y',
++            optSetter: (key, hide) =>
++                bind.mainSetLocalOption(key: key, value: hide ? 'Y' : 'N'),
++          )));
++    }
+     return _Card(title: 'Other', children: children);
+   }
+ 
+@@ -1452,8 +1464,23 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
+             if (usePassword && !isChangePermanentPasswordDisabled())
+               _SubButton('Set permanent password', setPasswordDialog,
+                   permEnabled && !locked),
+-            // if (usePassword)
+-            //   hide_cm(!locked).marginOnly(left: _kContentHSubMargin - 6),
++            if (isWindows)
++              _OptionCheckBox(
++                context,
++                'Hide connection management window when idle',
++                kOptionCmVisibleWhenIdle,
++                reverse: true,
++                enabled: !locked &&
++                    model.approveMode == 'password' &&
++                    model.verificationMethod == kUsePermanentPassword,
++                optGetter: () =>
++                    bind.mainGetOptionSync(key: kOptionCmVisibleWhenIdle) ==
++                    'Y',
++                optSetter: (key, visible) =>
++                    bind.mainSetOption(key: key, value: visible ? 'Y' : 'N'),
++              ).marginOnly(left: _kContentHSubMargin - 6),
++            if (usePassword)
++              hide_cm(!locked).marginOnly(left: _kContentHSubMargin - 6),
+             if (usePassword) radios[2],
+           ]);
+         })));
+@@ -2639,15 +2666,24 @@ class _AboutState extends State<_About> {
+       final myId = data['myId'].toString();
+       const linkStyle = TextStyle(decoration: TextDecoration.underline);
+       final scrollController = ScrollController();
++      final aboutTitle = isWindows ? 'SYNTRIX Remote' : translate('About RustDesk');
+       return SingleChildScrollView(
+         controller: scrollController,
+-        child: _Card(title: translate('About RustDesk'), children: [
++        child: _Card(title: aboutTitle, children: [
+           Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+               const SizedBox(
+                 height: 8.0,
+               ),
++              if (isWindows)
++                const SelectionArea(
++                  child: Text('Based on RustDesk.'),
++                ),
++              if (isWindows)
++                const SelectionArea(
++                  child: Text('SYNTRIX modifications and patches by michele-tn.'),
++                ).marginOnly(top: 4.0),
+               SelectionArea(
+                   child: Text('${translate('Version')}: $version')
+                       .marginSymmetric(vertical: 4.0)),
+@@ -2754,6 +2790,16 @@ Widget _Card(
+ }
+ 
+ // ignore: non_constant_identifier_names
++// SYNTRIX: options hidden by default (see get_builtin_option in src/common.rs).
++const _syntrixHiddenActions = [
++  ('Hide View camera in the session toolbar', kOptionHideToolbarViewCamera),
++  ('Hide Terminal in the session toolbar', kOptionHideToolbarTerminal),
++  ('Hide TCP tunneling in the session toolbar', kOptionHideToolbarTcpTunneling),
++  ('Hide View camera in the connection menus', kOptionHideViewCameraMenu),
++  ('Hide Terminal in the connection menus', kOptionHideTerminalMenu),
++  ('Hide TCP tunneling and RDP in the connection menus', kOptionHideTcpTunnelingMenu),
++];
++
+ Widget _OptionCheckBox(
+   BuildContext context,
+   String label,
+diff --git a/flutter/lib/desktop/pages/server_page.dart b/flutter/lib/desktop/pages/server_page.dart
+index eeb51b6503998f8da48a8b66b5ab8ede35fbcdf6..963419cef5fae13c8911e4f6358280a1d8cd10cf 100644
+--- a/flutter/lib/desktop/pages/server_page.dart
++++ b/flutter/lib/desktop/pages/server_page.dart
+@@ -78,7 +78,8 @@ class _DesktopServerPageState extends State<DesktopServerPage>
+   }
+ 
+   void onRemoveId(String id) {
+-    if (tabController.state.value.tabs.isEmpty) {
++    if (tabController.state.value.tabs.isEmpty &&
++        (!isWindows || gFFI.serverModel.hideCm)) {
+       windowManager.close();
+     }
+   }
+diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
+index 09250a86c3f9bc42bedd601fc247750513a24fa6..eba46dd42b811861695832be96b3a5f3a8c098f6 100644
+--- a/flutter/lib/main.dart
++++ b/flutter/lib/main.dart
+@@ -284,13 +284,16 @@ void runMultiWindow(
+ 
+ void runConnectionManagerScreen() async {
+   await initEnv(kAppTypeConnectionManager);
++  if (isWindows) await gFFI.serverModel.updatePasswordModel();
++  final hide = isWindows
++      ? gFFI.serverModel.hideCm
++      : await bind.cmGetConfig(name: 'hide_cm') == 'true';
++
+   _runApp(
+     '',
+     const DesktopServerPage(),
+     MyTheme.currentThemeMode(),
+   );
+-  final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
+-  gFFI.serverModel.hideCm = hide;
+   if (hide) {
+     await hideCmWindow(isStartup: true);
+   } else {
+@@ -302,8 +305,40 @@ void runConnectionManagerScreen() async {
+ }
+ 
+ bool _isCmReadyToShow = false;
++bool _cmLayoutInitialized = false;
++bool? _cmMinimizable;
++Future<void> _windowsCmLayout = Future.value();
++
++Future<void> _showWindowsCm({bool requested = false}) {
++  _windowsCmLayout = _windowsCmLayout.then((_) async {
++    final model = gFFI.serverModel;
++    if (!model.shouldShowCm) return;
++    const minimizable = true;
++    if (_cmMinimizable != minimizable) {
++      await windowManager.setMinimizable(minimizable);
++      _cmMinimizable = minimizable;
++    }
++    if (!_cmLayoutInitialized) {
++      await windowManager.setAlwaysOnTop(true);
++      await windowManager.setSizeAlignment(
++        kConnectionManagerWindowSizeClosedChat,
++        Alignment.topRight,
++      );
++      _cmLayoutInitialized = true;
++    }
++    if (requested && await windowManager.isMinimized()) {
++      await windowManager.restore();
++    }
++    if (!await windowManager.isVisible()) await windowManager.show();
++    if (await windowManager.getOpacity() != 1) await windowManager.setOpacity(1);
++    if (requested) await windowManager.focus();
++  }).catchError((Object error) {
++    debugPrint('Unable to update the Connection Manager layout: $error');
++  });
++  return _windowsCmLayout;
++}
+ 
+-showCmWindow({bool isStartup = false}) async {
++showCmWindow({bool isStartup = false, bool requested = false}) async {
+   if (isStartup) {
+     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
+         size: kConnectionManagerWindowSizeClosedChat, alwaysOnTop: true);
+@@ -319,6 +354,10 @@ showCmWindow({bool isStartup = false}) async {
+         kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+     _isCmReadyToShow = true;
+   } else if (_isCmReadyToShow) {
++    if (isWindows) {
++      await _showWindowsCm(requested: requested);
++      return;
++    }
+     if (await windowManager.getOpacity() != 1) {
+       await windowManager.setOpacity(1);
+       await windowManager.focus();
+@@ -334,17 +373,18 @@ hideCmWindow({bool isStartup = false}) async {
+   if (isStartup) {
+     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
+         size: kConnectionManagerWindowSizeClosedChat);
+-    windowManager.setOpacity(0);
++    await windowManager.setOpacity(0);
+     await windowManager.waitUntilReadyToShow(windowOptions, null);
+     bind.mainHideDock();
+-    await windowManager.minimize();
++    if (!isWindows) await windowManager.minimize();
+     await windowManager.hide();
+     _isCmReadyToShow = true;
+   } else if (_isCmReadyToShow) {
+-    if (await windowManager.getOpacity() != 0) {
++    final opacity = await windowManager.getOpacity();
++    if (opacity != 0) {
+       await windowManager.setOpacity(0);
+       bind.mainHideDock();
+-      await windowManager.minimize();
++      if (!isWindows) await windowManager.minimize();
+       await windowManager.hide();
+     }
+   }
+diff --git a/flutter/lib/models/chat_model.dart b/flutter/lib/models/chat_model.dart
+index 1f0baf19644cab3e8607cb30e3dd77aaf72b95ee..0640c9226e9b0c9b0a6880b90b706b81fb20e66e 100644
+--- a/flutter/lib/models/chat_model.dart
++++ b/flutter/lib/models/chat_model.dart
+@@ -320,6 +320,7 @@ class ChatModel with ChangeNotifier {
+ 
+   var _togglingCMSidePage = false; // protect order for await
+   toggleCMSidePage() async {
++    if (isWindows && !gFFI.serverModel.shouldShowCm) return false;
+     if (_togglingCMSidePage) return false;
+     _togglingCMSidePage = true;
+     if (_isShowCMSidePage) {
+@@ -410,7 +411,9 @@ class ChatModel with ChangeNotifier {
+       showChatIconOverlay();
+     }
+     // show chat page
+-    await showChatPage(messagekey);
++    if (!isWindows || !isConnManager || !session.serverModel.hideCm) {
++      await showChatPage(messagekey);
++    }
+     late final ChatUser chatUser;
+     if (id == clientModeID) {
+       chatUser = ChatUser(
+@@ -448,7 +451,9 @@ class ChatModel with ChangeNotifier {
+         return;
+       }
+       if (isDesktop) {
+-        windowOnTop(null);
++        if (!isWindows || !isConnManager || !session.serverModel.hideCm) {
++          windowOnTop(null);
++        }
+         // disable auto jumpTo other tab when hasFocus, and mark unread message
+         final currentSelectedTab =
+             session.serverModel.tabController.state.value.selectedTabInfo;
+diff --git a/flutter/lib/models/server_model.dart b/flutter/lib/models/server_model.dart
+index 3e99be974149e476695375bb929b70c0e856a938..8df816040ca8b353612afbbca4b3ed03ca0fbd33 100644
+--- a/flutter/lib/models/server_model.dart
++++ b/flutter/lib/models/server_model.dart
+@@ -33,7 +33,7 @@ class ServerModel with ChangeNotifier {
+   bool _fileOk = false;
+   bool _clipboardOk = false;
+   bool _showElevation = false;
+-  bool hideCm = false;
++  bool _hideCm = false;
+   int _connectStatus = 0; // Rendezvous Server status
+   String _verificationMethod = "";
+   String _temporaryPasswordLength = "";
+@@ -50,6 +50,19 @@ class ServerModel with ChangeNotifier {
+ 
+   final List<Client> _clients = [];
+ 
++  bool get hasWindowsConnection =>
++      isWindows && _clients.any((client) => !client.disconnected);
++
++  bool _connectionsRequested = false;
++
++  bool get shouldShowCm => !_hideCm || _connectionsRequested;
++
++  Future<void> requestConnectionManager() async {
++    _connectionsRequested = true;
++    notifyListeners();
++    await showCmWindow(requested: true);
++  }
++
+   Timer? cmHiddenTimer;
+ 
+   final _wakelockKey = UniqueKey();
+@@ -68,6 +81,8 @@ class ServerModel with ChangeNotifier {
+ 
+   bool get showElevation => _showElevation;
+ 
++  bool get hideCm => _hideCm;
++
+   int get connectStatus => _connectStatus;
+ 
+   String get verificationMethod {
+@@ -136,7 +151,6 @@ class ServerModel with ChangeNotifier {
+     _emptyIdShow = translate("Generating ...");
+     _serverId = IDTextEditingController(text: _emptyIdShow);
+ 
+-    /*
+     // initial _hideCm at startup
+     final verificationMethod =
+         bind.mainGetOptionSync(key: kOptionVerificationMethod);
+@@ -147,7 +161,6 @@ class ServerModel with ChangeNotifier {
+         verificationMethod == kUsePermanentPassword)) {
+       _hideCm = false;
+     }
+-    */
+ 
+     timerCallback() async {
+       final connectionStatus =
+@@ -159,20 +172,42 @@ class ServerModel with ChangeNotifier {
+       }
+ 
+       if (desktopType == DesktopType.cm) {
++        if (isWindows) {
++          final oldHide = _hideCm;
++          final mode = await bind.cmGetConfig(name: 'syntrix-cm-hide-on-startup');
++          if (mode == 'Y' || mode == 'N') _hideCm = mode == 'Y';
++          if (!hasWindowsConnection) _connectionsRequested = false;
++          if (hasWindowsConnection &&
++              await bind.cmGetConfig(name: 'syntrix-cm-show-active') == 'Y') {
++            await requestConnectionManager();
++          }
++          if (oldHide != _hideCm) {
++            notifyListeners();
++          }
++        }
+         final res = await bind.cmCheckClientsLength(length: _clients.length);
+         if (res != null) {
+           debugPrint("clients not match!");
+           updateClientState(res);
+         } else {
+           if (_clients.isEmpty) {
+-            hideCmWindow();
+-            if (_zeroClientLengthCounter++ == 12) {
+-              // 6 second
+-              windowManager.close();
++            if (!isWindows || _hideCm) {
++              await hideCmWindow();
++              if (_zeroClientLengthCounter++ == 12) {
++                // 6 seconds
++                windowManager.close();
++              }
++            } else {
++              _zeroClientLengthCounter = 0;
++              await showCmWindow();
+             }
+           } else {
+             _zeroClientLengthCounter = 0;
+-            if (!hideCm) showCmWindow();
++            if (shouldShowCm) {
++              showCmWindow();
++            } else if (isWindows) {
++              hideCmWindow();
++            }
+           }
+         }
+       }
+@@ -231,17 +266,16 @@ class ServerModel with ChangeNotifier {
+         await bind.mainGetOption(key: kOptionVerificationMethod);
+     final temporaryPasswordLength =
+         await bind.mainGetOption(key: "temporary-password-length");
+-    final approveMode = await bind.mainGetOption(key: kOptionApproveMode);
+-    final numericOneTimePassword =
+-        await mainGetBoolOption(kOptionAllowNumericOneTimePassword);
+-    /*
++    final approveMode = await bind.mainGetOption(key: 'approve-mode');
+     var hideCm = option2bool(
+         'allow-hide-cm', await bind.mainGetOption(key: 'allow-hide-cm'));
+     if (!(approveMode == 'password' &&
+         verificationMethod == kUsePermanentPassword)) {
+       hideCm = false;
+     }
+-    */
++    if (isWindows && desktopType == DesktopType.cm) {
++      hideCm = await bind.cmGetConfig(name: 'syntrix-cm-hide-on-startup') == 'Y';
++    }
+     if (_approveMode != approveMode) {
+       _approveMode = approveMode;
+       update = true;
+@@ -272,15 +306,10 @@ class ServerModel with ChangeNotifier {
+       _temporaryPasswordLength = temporaryPasswordLength;
+       update = true;
+     }
+-    if (_allowNumericOneTimePassword != numericOneTimePassword) {
+-      _allowNumericOneTimePassword = numericOneTimePassword;
+-      update = true;
+-    }
+-    /*
+     if (_hideCm != hideCm) {
+       _hideCm = hideCm;
+       if (desktopType == DesktopType.cm) {
+-        if (hideCm) {
++        if (!shouldShowCm) {
+           await hideCmWindow();
+         } else {
+           await showCmWindow();
+@@ -288,7 +317,6 @@ class ServerModel with ChangeNotifier {
+       }
+       update = true;
+     }
+-    */
+     if (update) {
+       notifyListeners();
+     }
+@@ -520,13 +548,15 @@ class ServerModel with ChangeNotifier {
+       }
+     }
+     if (desktopType == DesktopType.cm) {
+-      if (_clients.isEmpty) {
++      if (_clients.isEmpty && (!isWindows || _hideCm)) {
+         hideCmWindow();
+-      } else if (!hideCm) {
++      } else if (shouldShowCm) {
+         showCmWindow();
+       }
+     }
+-    if (_clients.length != oldClientLenght) {
++    if (isWindows && desktopType == DesktopType.cm) {
++      notifyListeners();
++    } else if (_clients.length != oldClientLenght) {
+       notifyListeners();
+       if (isAndroid) androidUpdatekeepScreenOn();
+     }
+@@ -566,7 +596,7 @@ class ServerModel with ChangeNotifier {
+         _clients.removeAt(index_disconnected);
+         tabController.remove(index_disconnected);
+       }
+-      if (desktopType == DesktopType.cm && !hideCm) {
++      if (desktopType == DesktopType.cm && shouldShowCm) {
+         showCmWindow();
+       }
+       scrollToBottom();
+@@ -586,12 +616,12 @@ class ServerModel with ChangeNotifier {
+         onTap: () {},
+         page: desktop.buildConnectionCard(client)));
+     Future.delayed(Duration.zero, () async {
+-      if (!hideCm) windowOnTop(null);
++      if (!_hideCm) windowOnTop(null);
+     });
+     // Only do the hidden task when on Desktop.
+-    if (client.authorized && isDesktop) {
++    if (client.authorized && isDesktop && !isWindows) {
+       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
+-        if (!hideCm) windowManager.minimize();
++        if (!_hideCm) windowManager.minimize();
+         cmHiddenTimer = null;
+       });
+     }
+@@ -720,7 +750,9 @@ class ServerModel with ChangeNotifier {
+         parent.target?.dialogManager.dismissByTag(getLoginDialogTag(id));
+         parent.target?.invokeMethod("cancel_notification", id);
+       }
+-      if (desktopType == DesktopType.cm && _clients.isEmpty) {
++      if (desktopType == DesktopType.cm &&
++          _clients.isEmpty &&
++          (!isWindows || _hideCm)) {
+         hideCmWindow();
+       }
+       if (isAndroid) androidUpdatekeepScreenOn();
+@@ -767,7 +799,9 @@ class ServerModel with ChangeNotifier {
+           } else {
+             // Has incoming phone call, let's set the window on top.
+             Future.delayed(Duration.zero, () {
+-              windowOnTop(null);
++              if (!isWindows || desktopType != DesktopType.cm || !_hideCm) {
++                windowOnTop(null);
++              }
+             });
+           }
+         }
+diff --git a/flutter/test/hide_cm_visibility_test.dart b/flutter/test/hide_cm_visibility_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..47509b85ff9dda915f76e4ffbef5486b3fd908e1
+--- /dev/null
++++ b/flutter/test/hide_cm_visibility_test.dart
+@@ -0,0 +1,73 @@
++import 'package:flutter_hbb/common.dart';
++import 'package:flutter_hbb/consts.dart';
++import 'package:flutter_hbb/generated_bridge.dart';
++import 'package:flutter_hbb/models/model.dart';
++import 'package:flutter_hbb/models/platform_model.dart';
++import 'package:flutter_hbb/models/server_model.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++class _Binding extends Fake implements RustdeskImpl {
++  String approveMode = 'password';
++
++  @override
++  String translate(
++          {required String name, required String locale, dynamic hint}) =>
++      name;
++
++  @override
++  String mainGetOptionSync({required String key, dynamic hint}) =>
++      {
++        kOptionVerificationMethod: kUsePermanentPassword,
++        kOptionApproveMode: approveMode,
++        'allow-hide-cm': 'Y',
++      }[key] ??
++      '';
++}
++
++class _Session extends Fake implements FFI {}
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++  late _Binding binding;
++  late _Session session;
++
++  setUp(() {
++    isTest = true;
++    binding = _Binding();
++    platformFFI.setBindingForTesting(binding);
++    session = _Session();
++  });
++  tearDown(() {
++    isTest = false;
++  });
++
++  test('an authorized remote session does not reveal a hidden CM', () {
++    final model = ServerModel(WeakReference(session));
++    addTearDown(model.dispose);
++    model.clients
++        .add(Client(1, true, false, false, 'Peer', '123', true, true, true));
++    expect(model.hideCm, isTrue);
++    expect(model.shouldShowCm, isFalse);
++  });
++
++  test('a tray request reveals the full CM for an authorized session',
++      () async {
++    final model = ServerModel(WeakReference(session));
++    addTearDown(model.dispose);
++    model.clients
++        .add(Client(1, true, false, false, 'Peer', '123', true, true, true));
++    expect(model.shouldShowCm, isFalse);
++    await model.requestConnectionManager();
++    expect(model.shouldShowCm, isTrue);
++  });
++
++  test('approval by click keeps the CM visible despite the hide option', () {
++    binding.approveMode = 'click';
++    final model = ServerModel(WeakReference(session));
++    addTearDown(model.dispose);
++    model.clients
++        .add(Client(1, false, false, false, 'Peer', '123', true, true, true));
++    expect(model.hideCm, isFalse);
++    expect(model.shouldShowCm, isTrue);
++  });
++}
+diff --git a/flutter/windows/runner/Runner.rc b/flutter/windows/runner/Runner.rc
+index 88d18544eb8f6d95aeb595a98736015eaa3c1aa9..7fa954acb3ecd0fec8b67920c6b2063c4d154893 100644
+--- a/flutter/windows/runner/Runner.rc
++++ b/flutter/windows/runner/Runner.rc
+@@ -90,12 +90,13 @@ BEGIN
+         BLOCK "040904e4"
+         BEGIN
+             VALUE "CompanyName", "Purslane Tech Pte. Ltd." "\0"
+-            VALUE "FileDescription", "RustDesk Remote Desktop" "\0"
++            VALUE "Comments", "Based on RustDesk." "\0"
++            VALUE "FileDescription", "SYNTRIX Remote Desktop" "\0"
+             VALUE "FileVersion", VERSION_AS_STRING "\0"
+             VALUE "InternalName", "rustdesk" "\0"
+-            VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
++            VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. SYNTRIX modifications by michele-tn." "\0"
+             VALUE "OriginalFilename", "rustdesk.exe" "\0"
+-            VALUE "ProductName", "RustDesk" "\0"
++            VALUE "ProductName", "SYNTRIX Remote" "\0"
+             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+         END
+     END
+diff --git a/flutter/windows/runner/win32_window.cpp b/flutter/windows/runner/win32_window.cpp
+index 606ef0aa3295b5a08019028b62cc15d863bc521d..5aaa830d7e30926a340399fa148a0177b9dcc437 100644
+--- a/flutter/windows/runner/win32_window.cpp
++++ b/flutter/windows/runner/win32_window.cpp
+@@ -11,7 +11,7 @@
+ 
+ namespace {
+ 
+-constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
++constexpr const wchar_t kWindowClassName[] = L"SYNTRIX_FLUTTER_WIN32_WINDOW";
+ 
+ // The number of Win32Window objects that currently exist.
+ static int g_active_window_count = 0;
+diff --git a/libs/portable/Cargo.toml b/libs/portable/Cargo.toml
+index 0127e0def71003fd3d5e0b7b618a1b674442cc67..268cb7f264b372e0c22fdb51df1d1c1588ccc63a 100644
+--- a/libs/portable/Cargo.toml
++++ b/libs/portable/Cargo.toml
+@@ -27,10 +27,11 @@ windows = { version = "0.61", features = [
+ native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
+ 
+ [package.metadata.winres]
+-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+-ProductName = "RustDesk"
+-OriginalFilename = "rustdesk.exe"
+-FileDescription = "RustDesk Remote Desktop"
++Comments = "Based on RustDesk."
++LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. SYNTRIX modifications by michele-tn."
++ProductName = "SYNTRIX Remote"
++OriginalFilename = "SYNTRIX-1.5.5-x64-portable.exe"
++FileDescription = "SYNTRIX Remote Desktop"
+ #ProductVersion = ""
+ 
+ [target.'cfg(target_os="windows")'.build-dependencies]
+diff --git a/libs/portable/src/main.rs b/libs/portable/src/main.rs
+index 34dff54b7772ef86cbb9377cc031480a50a293af..76fc37acc7cfea3f9ad10c0890993adc1cd79461 100644
+--- a/libs/portable/src/main.rs
++++ b/libs/portable/src/main.rs
+@@ -25,16 +25,20 @@ const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";
+ #[cfg(windows)]
+ const SET_FOREGROUND_WINDOW_ENV_KEY: &str = "SET_FOREGROUND_WINDOW";
+ 
+-// The extraction directory follows whatever executable the payload asks for, so a
+-// custom client gets its own directory instead of sharing RustDesk's. Falls back to
+-// APP_PREFIX when no package is injected, which keeps stock builds unchanged.
++// Custom payloads keep their own directory. The standard Windows payload uses
++// a separate directory so the SYNTRIX launcher cannot replace RustDesk's cache.
+ fn app_dir_name(exe: &str) -> String {
+-    Path::new(&exe.replace('\\', "/"))
++    let name = Path::new(&exe.replace('\\', "/"))
+         .file_stem()
+         .and_then(|stem| stem.to_str())
+         .map(|stem| stem.trim().to_lowercase())
+         .filter(|stem| !stem.is_empty())
+-        .unwrap_or_else(|| APP_PREFIX.to_owned())
++        .unwrap_or_else(|| APP_PREFIX.to_owned());
++    if cfg!(windows) && name == APP_PREFIX {
++        "syntrix-remote".to_owned()
++    } else {
++        name
++    }
+ }
+ 
+ fn is_timestamp_matches(dir: &Path, ts: &mut u64) -> bool {
+diff --git a/src/common.rs b/src/common.rs
+index b017dd1181ed2a118ad798c00487650224bc7287..7196426ec53a616ce8143716866feee538d2ea05 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -2704,14 +2704,30 @@ pub fn get_hwid() -> Bytes {
+     Bytes::from(hasher.finalize().to_vec())
+ }
+ 
++/// SYNTRIX: controller-side actions hidden by default. Without a custom-client value, each option is read from the
++/// user's local settings (Settings > General > Other); an unset option counts as "Y" (hidden).
++pub const SYNTRIX_HIDDEN_ACTION_OPTIONS: [&str; 6] = [
++    "hide-toolbar-view-camera",
++    "hide-toolbar-terminal",
++    "hide-toolbar-tcp-tunneling",
++    "hide-view-camera-menu",
++    "hide-terminal-menu",
++    "hide-tcp-tunneling-menu",
++];
++
+ #[inline]
+ pub fn get_builtin_option(key: &str) -> String {
+-    config::BUILTIN_SETTINGS
+-        .read()
+-        .unwrap()
+-        .get(key)
+-        .cloned()
+-        .unwrap_or_default()
++    if let Some(value) = config::BUILTIN_SETTINGS.read().unwrap().get(key) {
++        return value.clone();
++    }
++    if SYNTRIX_HIDDEN_ACTION_OPTIONS.contains(&key) {
++        return if config::LocalConfig::get_option(key) == "N" {
++            "N".to_owned()
++        } else {
++            "Y".to_owned()
++        };
++    }
++    String::new()
+ }
+ 
+ #[inline]
+diff --git a/src/hbbs_http/sync.rs b/src/hbbs_http/sync.rs
+index 17cb0a4d481a7ec5ed9b6cba3d3c3cf50ee8fe9e..d20f5b27346931a9358b3b88d32d06fd785cea12 100644
+--- a/src/hbbs_http/sync.rs
++++ b/src/hbbs_http/sync.rs
+@@ -1,8 +1,4 @@
+-use std::{
+-    collections::HashMap,
+-    sync::{Arc, Mutex},
+-    time::Duration,
+-};
++use std::{collections::HashMap, sync::Mutex, time::Duration};
+ 
+ #[cfg(not(any(target_os = "ios")))]
+ use crate::{common::API_LOG_INTERVAL, ui_interface::get_builtin_option, Connection};
+@@ -37,7 +33,6 @@ fn idle_heartbeat_due(url: &str, last_sent: Option<&(String, Instant)>) -> bool
+ #[cfg(not(any(target_os = "ios")))]
+ lazy_static::lazy_static! {
+     static ref SENDER : Mutex<broadcast::Sender<Vec<i32>>> = Mutex::new(start_hbbs_sync());
+-    static ref PRO: Arc<Mutex<bool>> = Default::default();
+ }
+ 
+ #[cfg(not(any(target_os = "ios")))]
+@@ -113,7 +108,6 @@ async fn start_hbbs_sync_async() {
+                 let url = heartbeat_url();
+                 let id = Config::get_id();
+                 if url.is_empty() {
+-                    *PRO.lock().unwrap() = false;
+                     continue;
+                 }
+                 if config::option2bool("stop-service", &Config::get_option("stop-service")) {
+@@ -122,7 +116,6 @@ async fn start_hbbs_sync_async() {
+                 let conns = Connection::alive_conns();
+                 if info_uploaded.uploaded && (url != info_uploaded.url || id != info_uploaded.id) {
+                     info_uploaded.uploaded = false;
+-                    *PRO.lock().unwrap() = false;
+                 }
+                 // For Windows:
+                 // We can't skip uploading sysinfo when the username is empty, because the username may
+@@ -204,7 +197,6 @@ async fn start_hbbs_sync_async() {
+                             let samever = match crate::post_request(url.replace("heartbeat", "sysinfo_ver"), "".to_owned(), "").await {
+                                 Ok(x)  => {
+                                     sysinfo_ver = x.clone();
+-                                    *PRO.lock().unwrap() = true;
+                                     x == ver
+                                 }
+                                 _ => {
+@@ -228,7 +220,6 @@ async fn start_hbbs_sync_async() {
+                                     config::Status::set("sysinfo_hash", hash);
+                                     config::Status::set("sysinfo_ver", sysinfo_ver.clone());
+                                 }
+-                                *PRO.lock().unwrap() = true;
+                             } else if x == "ID_NOT_FOUND" {
+                                 info_uploaded.last_uploaded = None; // next heartbeat will upload sysinfo again
+                             } else {
+@@ -401,11 +392,6 @@ async fn handle_config_options(
+     Ok(())
+ }
+ 
+-#[allow(unused)]
+-#[cfg(not(any(target_os = "ios")))]
+-pub fn is_pro() -> bool {
+-    PRO.lock().unwrap().clone()
+-}
+ 
+ // Fire-and-forget by design: the switch flow must not block on this POST.
+ // If the device clock is outside the server's accepted window, the server
+diff --git a/src/ipc.rs b/src/ipc.rs
+index 16e8590960a7cf3dabe79706c5b273b9e8cefb25..198a237c9b4d7506bf0f40f8a1688dda84ddeb69 100644
+--- a/src/ipc.rs
++++ b/src/ipc.rs
+@@ -115,6 +115,8 @@ const IPC_TOKEN_RANDOM_BYTES: usize = IPC_TOKEN_LEN / 2;
+ #[cfg(target_os = "windows")]
+ const _: () = assert!(IPC_TOKEN_LEN % 2 == 0);
+ pub static EXIT_RECV_CLOSE: AtomicBool = AtomicBool::new(true);
++#[cfg(windows)]
++static SHOW_ACTIVE_CONNECTIONS: AtomicBool = AtomicBool::new(false);
+ 
+ #[cfg(any(target_os = "linux", target_os = "macos"))]
+ thread_local! {
+@@ -1020,13 +1022,22 @@ async fn handle(data: Data, stream: &mut Connection) {
+                     } else {
+                         None
+                     };
+-                } else if name == "hide_cm" {
+-                    value = if crate::hbbs_http::sync::is_pro() || crate::common::is_custom_client()
++                } else if cfg!(windows) && name == "syntrix-cm-show-active" {
++                    #[cfg(windows)]
+                     {
+-                        Some(hbb_common::password_security::hide_cm().to_string())
+-                    } else {
+-                        None
+-                    };
++                        let requested = SHOW_ACTIVE_CONNECTIONS.swap(false, Ordering::Relaxed);
++                        value = Some(if requested { "Y" } else { "N" }.to_owned());
++                    }
++                } else if cfg!(windows) && name == "syntrix-cm-hide-on-startup" {
++                    use hbb_common::password_security::{self, ApproveMode};
++                    let hide = password_security::hide_cm()
++                        || (Config::get_option("syntrix-cm-visible-when-idle") != "Y"
++                            && password_security::approve_mode() == ApproveMode::Password
++                            && !password_security::temporary_enabled()
++                            && password_security::has_valid_password());
++                    value = Some(if hide { "Y" } else { "N" }.to_owned());
++                } else if name == "hide_cm" {
++                    value = Some(hbb_common::password_security::hide_cm().to_string());
+                 } else if name == "voice-call-input" {
+                     value = crate::audio_service::get_voice_call_input_device();
+                 } else if name == "unlock-pin" {
+@@ -1047,6 +1058,11 @@ async fn handle(data: Data, stream: &mut Connection) {
+                         Config::set_key_confirmed(false);
+                         Config::set_id(&value);
+                     }
++                } else if cfg!(windows) && name == "syntrix-cm-show-active" {
++                    #[cfg(windows)]
++                    if value == "Y" && !crate::Connection::alive_conns().is_empty() {
++                        SHOW_ACTIVE_CONNECTIONS.store(true, Ordering::Relaxed);
++                    }
+                 } else if name == "temporary-password" {
+                     password::update_temporary_password();
+                 } else if name == "permanent-password" {
+diff --git a/src/lang/it.rs b/src/lang/it.rs
+index c3b1525b373597c444cc3fcd3637f3449ccdf1d2..c9e596ae2b9eb037337988fb15d6dd699b0a7b5c 100644
+--- a/src/lang/it.rs
++++ b/src/lang/it.rs
+@@ -160,6 +160,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("Accept and Install", "Accetta e installa"),
+         ("End-user license agreement", "Contratto di licenza utente finale"),
+         ("Generating ...", "Generazione ..."),
++        ("Show active connections", "Mostra connessioni attive"),
++        ("Remote session active", "Sessione remota attiva"),
+         ("Your installation is lower version.", "Questa installazione non è aggiornata."),
+         ("not_close_tcp_tip", "Non chiudere questa finestra mentre stai usando il tunnel"),
+         ("Listening ...", "In ascolto ..."),
+@@ -395,6 +397,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("One-time password length", "Lunghezza password monouso"),
+         ("Request access to your device", "Richiedi accesso al dispositivo"),
+         ("Hide connection management window", "Nascondi la finestra di gestione delle connessioni"),
++        ("Hide connection management window when idle", "Nascondi la finestra di gestione delle connessioni quando è inattiva"),
+         ("hide_cm_tip", "Permetti di nascondere solo se si accettano sessioni con password permanente"),
+         ("wayland_experiment_tip", "Il supporto Wayland è in fase sperimentale, se vuoi un accesso stabile usa X11."),
+         ("Right click to select tabs", "Clic con il tasto destro per selezionare le schede"),
+diff --git a/src/platform/windows.rs b/src/platform/windows.rs
+index ade162932f51464023dece423e99e2e57acfbeea..266cc8aa29f2cc8ef42d1dce1544a8967100aeae 100644
+--- a/src/platform/windows.rs
++++ b/src/platform/windows.rs
+@@ -122,7 +122,7 @@ pub use verified_update::{
+     update_to_verified, VerifiedUpdateFile,
+ };
+ 
+-pub const FLUTTER_RUNNER_WIN32_WINDOW_CLASS: &'static str = "FLUTTER_RUNNER_WIN32_WINDOW"; // main window, install window
++pub const FLUTTER_RUNNER_WIN32_WINDOW_CLASS: &'static str = "SYNTRIX_FLUTTER_WIN32_WINDOW"; // main window, install window
+ pub const EXPLORER_EXE: &'static str = "explorer.exe";
+ pub const SET_FOREGROUND_WINDOW: &'static str = "SET_FOREGROUND_WINDOW";
+ 
+diff --git a/src/server/connection.rs b/src/server/connection.rs
+index d095d017a2436de080499acb28a111681b6c0d29..2b7459f719ba92c5fafa62b25be32ba80c656448 100644
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -3015,7 +3015,7 @@ impl Connection<'_> {
+                     #[cfg(windows)]
+                     if !crate::platform::is_prelogin()
+                         && !err.to_string().contains(crate::platform::EXPLORER_EXE)
+-                        && !crate::hbbs_http::sync::is_pro()
++                        // && !crate::hbbs_http::sync::is_pro()
+                     {
+                         allow_err!(tx_from_cm_clone.send(Data::CmErr(err.to_string())));
+                     }
+@@ -6666,7 +6666,10 @@ async fn start_ipc(
+         stream = Some(s);
+     }
+     if stream.is_none() {
+-        let args = vec!["--cm"];
++        let mut args = vec!["--cm"];
++        if password::hide_cm() {
++            args.push("--hide");
++        };
+         let run_done;
+         if crate::platform::is_root() {
+             let mut res = Ok(None);
+diff --git a/src/tray.rs b/src/tray.rs
+index 50e2de05be1f6102967702d94da8fc857f1dc9f6..7db2ceb4c1b43774754d3014474ad76e9f71e791 100644
+--- a/src/tray.rs
++++ b/src/tray.rs
+@@ -1,10 +1,10 @@
+ use crate::client::translate;
+ #[cfg(windows)]
+ use crate::ipc::Data;
++use base::config::keys;
+ #[cfg(windows)]
+ use hbb_common::tokio;
+ use hbb_common::{allow_err, log};
+-use base::config::keys;
+ use std::sync::{Arc, Mutex};
+ #[cfg(windows)]
+ use std::time::Duration;
+@@ -64,23 +64,38 @@ fn make_tray() -> hbb_common::ResultType<()> {
+     let mut event_loop = EventLoopBuilder::new().build();
+ 
+     let tray_menu = Menu::new();
+-    let hide_stop_service = crate::ui_interface::get_builtin_option(
+-        keys::OPTION_HIDE_STOP_SERVICE,
+-    ) == "Y";
++    let hide_stop_service =
++        crate::ui_interface::get_builtin_option(keys::OPTION_HIDE_STOP_SERVICE) == "Y";
+     // The tray icon is only shown when the service is running, so we don't need to check
+     // the `stop-service` option here.
+     let quit_i = if !hide_stop_service {
+-        Some(MenuItem::new(translate("Stop service".to_owned()), true, None))
++        Some(MenuItem::new(
++            translate("Stop service".to_owned()),
++            true,
++            None,
++        ))
+     } else {
+         None
+     };
+     let open_i = MenuItem::new(translate("Open".to_owned()), true, None);
++    tray_menu.append_items(&[&open_i])?;
++    #[cfg(windows)]
++    let session_i = {
++        let item = MenuItem::new(translate("Connecting...".to_owned()), false, None);
++        tray_menu.append_items(&[&item])?;
++        item
++    };
++    #[cfg(windows)]
++    let show_connections_i = {
++        let item = MenuItem::new(translate("Show active connections".to_owned()), false, None);
++        tray_menu.append_items(&[&item])?;
++        item
++    };
+     if let Some(quit_i) = &quit_i {
+-        tray_menu.append_items(&[&open_i, quit_i]).ok();
+-    } else {
+-        tray_menu.append_items(&[&open_i]).ok();
++        tray_menu.append_items(&[quit_i])?;
+     }
+-    let tooltip = |count: usize| {
++    let session_label = |count| translate(format!("{{{count}}} sessions"));
++    let tooltip = move |count: usize| {
+         if count == 0 {
+             format!(
+                 "{} {}",
+@@ -92,7 +107,7 @@ fn make_tray() -> hbb_common::ResultType<()> {
+                 "{} - {}\n{}",
+                 crate::get_app_name(),
+                 translate("Ready".to_owned()),
+-                translate("{".to_string() + &format!("{count}") + "} sessions"),
++                session_label(count),
+             )
+         }
+     };
+@@ -101,7 +116,7 @@ fn make_tray() -> hbb_common::ResultType<()> {
+     let menu_channel = MenuEvent::receiver();
+     let tray_channel = TrayEvent::receiver();
+     #[cfg(windows)]
+-    let (ipc_sender, ipc_receiver) = std::sync::mpsc::channel::<Data>();
++    let (ipc_sender, ipc_receiver) = std::sync::mpsc::channel();
+ 
+     let open_func = move || {
+         if cfg!(not(feature = "flutter")) {
+@@ -188,6 +203,16 @@ fn make_tray() -> hbb_common::ResultType<()> {
+         }
+ 
+         if let Ok(event) = menu_channel.try_recv() {
++            #[cfg(windows)]
++            if event.id == show_connections_i.id() {
++                std::thread::spawn(|| {
++                    allow_err!(crate::ipc::set_config(
++                        "syntrix-cm-show-active",
++                        "Y".to_owned()
++                    ));
++                });
++                return;
++            }
+             if let Some(quit_i) = &quit_i {
+                 if event.id == quit_i.id() {
+                     /* failed in windows, seems no permission to check system process
+@@ -238,7 +263,16 @@ fn make_tray() -> hbb_common::ResultType<()> {
+                         if last_click.elapsed() < std::time::Duration::from_secs(1) {
+                             return;
+                         }
+-                        open_func();
++                        if show_connections_i.is_enabled() {
++                            std::thread::spawn(|| {
++                                allow_err!(crate::ipc::set_config(
++                                    "syntrix-cm-show-active",
++                                    "Y".to_owned()
++                                ));
++                            });
++                        } else {
++                            open_func();
++                        }
+                         last_click = std::time::Instant::now();
+                     }
+                 }
+@@ -247,16 +281,14 @@ fn make_tray() -> hbb_common::ResultType<()> {
+         }
+ 
+         #[cfg(windows)]
+-        if let Ok(data) = ipc_receiver.try_recv() {
+-            match data {
+-                Data::ControlledSessionCount(count) => {
+-                    _tray_icon
+-                        .lock()
+-                        .unwrap()
+-                        .as_mut()
+-                        .map(|t| t.set_tooltip(Some(tooltip(count))));
+-                }
+-                _ => {}
++        if let Ok(count) = ipc_receiver.try_recv() {
++            show_connections_i.set_enabled(count.unwrap_or(0) > 0);
++            session_i.set_text(match count {
++                Some(count) => session_label(count),
++                None => translate("Connecting...".to_owned()),
++            });
++            if let (Some(count), Some(tray)) = (count, _tray_icon.lock().unwrap().as_mut()) {
++                allow_err!(tray.set_tooltip(Some(tooltip(count))));
+             }
+         }
+     });
+@@ -264,10 +296,10 @@ fn make_tray() -> hbb_common::ResultType<()> {
+ 
+ #[cfg(windows)]
+ #[tokio::main(flavor = "current_thread")]
+-async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
+-    let mut last_count = 0;
++async fn start_query_session_count(sender: std::sync::mpsc::Sender<Option<usize>>) {
+     loop {
+         if let Ok(mut c) = crate::ipc::connect(1000, "").await {
++            let mut last_count = None;
+             let mut timer = crate::rustdesk_interval(tokio::time::interval(Duration::from_secs(1)));
+             loop {
+                 tokio::select! {
+@@ -279,9 +311,11 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
+                             }
+ 
+                             Ok(Some(Data::ControlledSessionCount(count))) => {
+-                                if count != last_count {
+-                                    last_count = count;
+-                                    sender.send(Data::ControlledSessionCount(count)).ok();
++                                if Some(count) != last_count {
++                                    last_count = Some(count);
++                                    if sender.send(last_count).is_err() {
++                                        return;
++                                    }
+                                 }
+                             }
+                             _ => {}
+@@ -293,6 +327,9 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
+                     }
+                 }
+             }
++            if sender.send(None).is_err() {
++                return;
++            }
+         }
+         hbb_common::sleep(1.).await;
+     }

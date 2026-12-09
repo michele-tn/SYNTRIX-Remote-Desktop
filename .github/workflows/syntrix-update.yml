@@ -1,0 +1,195 @@
+# Daily check for a new stable RustDesk release; when there is one, rebase the SYNTRIX patch, build and verify it
+# on a Windows runner. Nothing is committed or published: the repository change and the verified package are
+# attached to the run, and an issue reports the result. Import it with maintenance/Import-CiUpdate.ps1.
+name: SYNTRIX automatic update
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when the newest stable release is already the baseline
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: syntrix-update
+  cancel-in-progress: false
+
+env:
+  # Downloading the bridge artifact from rustdesk/rustdesk may need a token with read access to public
+  # repositories; the workflow token is used when the optional SYNTRIX_UPDATE_TOKEN secret is not set.
+  GITHUB_TOKEN: ${{ secrets.SYNTRIX_UPDATE_TOKEN || github.token }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        env:
+          FORCE: ${{ inputs.force && 'true' || 'false' }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python maintenance/update_syntrix.py --plan --channel stable --variant public > plan.txt
+          cat plan.txt
+          python - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          text = open("plan.txt", encoding="utf-8").read()
+          selection = json.loads(text[text.index("{"):])
+          baseline = json.load(open("maintenance/profile.json", encoding="utf-8"))["baseCommit"]
+          new = selection["commit"] != baseline
+          print(f"tag={selection['tag']}")
+          print(f"new={str(new).lower()}")
+          EOF
+          tag=$(grep '^tag=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-)
+          new=$(grep '^new=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-)
+          # One report per upstream release: skip while an issue for it is still open.
+          reported=$(gh issue list --state open --limit 100 --json title --jq ".[].title | select(contains(\"RustDesk $tag \"))")
+          if [ "$FORCE" = true ] || { [ "$new" = true ] && [ -z "$reported" ]; }; then build=true; else build=false; fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "RustDesk $tag; new release: $new; already reported: ${reported:-no}; build: $build" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 350
+    env:
+      SYNTRIX_CACHE: C:\syntrix\cache
+      SYNTRIX_TOOLCHAIN: C:\syntrix\toolchain
+      VCPKG_BINARY_SOURCES: clear;files,C:\syntrix\vcpkg-archives,readwrite
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      # Keep the checkout byte-identical to the repository (patch and branding hashes are verified).
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            C:\syntrix\cache\cargo-target
+            C:\syntrix\vcpkg-archives
+          key: syntrix-build-${{ hashFiles('maintenance/profile.json') }}-${{ github.run_id }}
+          restore-keys: |
+            syntrix-build-${{ hashFiles('maintenance/profile.json') }}-
+            syntrix-build-
+      - name: Update, build and verify
+        id: update
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\syntrix\vcpkg-archives | Out-Null
+          $arguments = @{ Channel = 'stable'; Variant = 'public'; Rebase = $true; StageRelease = $true
+                          CacheRoot = $env:SYNTRIX_CACHE; ToolchainRoot = $env:SYNTRIX_TOOLCHAIN }
+          if ('${{ inputs.force }}' -eq 'true') { $arguments.Force = $true }
+          & .\maintenance\Update-Syntrix.ps1 @arguments
+          if ($LASTEXITCODE -ne 0) { throw "Update stopped with exit code $LASTEXITCODE" }
+      - name: Check build cache
+        id: cache
+        if: always()
+        shell: pwsh
+        run: |
+          # Save only a cache that holds compiled output; an early stop must not replace a good cache with an empty one.
+          "populated=$(Test-Path C:\syntrix\cache\cargo-target\public\release)".ToLower() >> $env:GITHUB_OUTPUT
+      - name: Save build cache
+        if: always() && steps.cache.outputs.populated == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            C:\syntrix\cache\cargo-target
+            C:\syntrix\vcpkg-archives
+          key: syntrix-build-${{ hashFiles('maintenance/profile.json') }}-${{ github.run_id }}
+      - name: Package the update
+        id: package
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'syntrix-update'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          git add -A
+          git -c core.autocrlf=false diff --cached --binary --full-index "--output=$(Join-Path $out 'syntrix-repo-update.patch')"
+          if ((Get-Item (Join-Path $out 'syntrix-repo-update.patch')).Length -eq 0) { throw 'The update produced no repository change.' }
+          $latest = Get-Content release/latest.json -Raw | ConvertFrom-Json
+          $folder = Split-Path $latest.artifact -Parent
+          Copy-Item -Path (Join-Path 'release' (Join-Path $folder '*')) -Destination $out
+          $latest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'latest.json') -Encoding utf8
+          "version=$($latest.version)" >> $env:GITHUB_OUTPUT
+          "sha256=$($latest.sha256)" >> $env:GITHUB_OUTPUT
+          "folder=$folder" >> $env:GITHUB_OUTPUT
+          git diff --cached --stat | Out-String | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Upload the update
+        uses: actions/upload-artifact@v4
+        with:
+          name: syntrix-update
+          path: ${{ runner.temp }}\syntrix-update
+          retention-days: 30
+          compression-level: 0
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: syntrix-update-logs
+          path: C:\syntrix\cache\logs
+          retention-days: 30
+      - name: Report ready update
+        if: success()
+        shell: pwsh
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $run = '${{ github.run_id }}'
+          $body = @"
+          SYNTRIX $env:TAG is built and verified (hide_cm checks and regression tests passed), based on RustDesk $env:TAG.
+
+          - Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/$run
+          - Executable SHA-256: ``${{ steps.package.outputs.sha256 }}``
+          - Staged in ``release/${{ steps.package.outputs.folder }}``
+
+          Nothing has been committed or published. To import the update into a clean checkout:
+
+          ``````powershell
+          .\maintenance\Import-CiUpdate.ps1 -RunId $run
+          ``````
+
+          Then test the executable with a remote session, commit, and publish as usual.
+          The run's files are kept for 30 days.
+          "@
+          gh issue create --title "SYNTRIX update ready: RustDesk $env:TAG (run $run)" --body $body
+      - name: Report stopped update
+        if: failure()
+        shell: pwsh
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $run = '${{ github.run_id }}'
+          $failure = Get-ChildItem C:\syntrix\cache\logs -Filter *.failure.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          $reason = if ($failure) { (Get-Content $failure.FullName -Raw | ConvertFrom-Json).error } else { 'See the run log.' }
+          $body = @"
+          The automatic update to RustDesk $env:TAG stopped and needs manual action.
+
+          ``````
+          $reason
+          ``````
+
+          - Run and logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/$run
+          - What to do for each kind of stop: maintenance/README.md, section "When the update stops".
+            The checkout above was on the runner; reproduce it locally with ``.\build.ps1 -Auto``.
+
+          Close this issue to let the daily check try again.
+          "@
+          gh issue create --title "SYNTRIX update needs action: RustDesk $env:TAG (run $run)" --body $body

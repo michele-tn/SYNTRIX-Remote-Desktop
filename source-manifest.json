@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "upstream": "rustdesk/rustdesk",
+  "baseCommit": "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf",
+  "patch": "maintenance/syntrix.patch",
+  "patchSha256": "d321a0a2ad496fc3602ab8456eede211cf3374696117890c3b8c20bcae72ea5e",
+  "latestVerifiedRelease": "release/latest.json",
+  "sourceSnapshot": "source",
+  "note": "Customized snapshot of the baseline; updates use isolated checkouts."
+}

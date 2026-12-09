@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "variant": "public",
+  "upstream": "rustdesk/rustdesk",
+  "baseCommit": "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf",
+  "patch": "syntrix.patch",
+  "patchSha256": "d321a0a2ad496fc3602ab8456eede211cf3374696117890c3b8c20bcae72ea5e",
+  "bridgeArchive": "bridge-baseline.zip",
+  "bridgeArchiveSha256": "7d639c5280284a88afa1ec9234f706815426c34c4f5d74ae3bc1568ce81fd6fa",
+  "features": [
+    "hwcodec",
+    "vram",
+    "flutter"
+  ],
+  "behavior": "CM hidden during authorized sessions; left tray click opens full CM; no compact session indicator",
+  "patchedFiles": [
+    "flutter/assets/icon.svg",
+    "flutter/lib/consts.dart",
+    "flutter/lib/desktop/pages/desktop_setting_page.dart",
+    "flutter/lib/desktop/pages/server_page.dart",
+    "flutter/lib/main.dart",
+    "flutter/lib/models/chat_model.dart",
+    "flutter/lib/models/server_model.dart",
+    "flutter/test/hide_cm_visibility_test.dart",
+    "flutter/windows/runner/Runner.rc",
+    "flutter/windows/runner/resources/app_icon.ico",
+    "flutter/windows/runner/win32_window.cpp",
+    "libs/portable/Cargo.toml",
+    "libs/portable/src/main.rs",
+    "res/icon.ico",
+    "res/tray-icon.ico",
+    "src/common.rs",
+    "src/hbbs_http/sync.rs",
+    "src/ipc.rs",
+    "src/lang/it.rs",
+    "src/platform/windows.rs",
+    "src/server/connection.rs",
+    "src/tray.rs"
+  ],
+  "baseTag": "1.5.5",
+  "basePublished": "2026-12-08T11:40:02Z",
+  "previousBase": {
+    "tag": "1.5.4",
+    "commit": "244a2dc3e66453747902824b618f5a73dfd17d80"
+  },
+  "bridgeSource": {
+    "runId": 48194212795,
+    "commit": "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf",
+    "match": "exact",
+    "artifactId": 16232652189
+  },
+  "branding": {
+    "flutter/windows/runner/resources/app_icon.ico": "9569b212259a9e7c81f2e5ab25a84c1db6631e73760d0d43dd410597ff33e6ef",
+    "res/icon.ico": "9569b212259a9e7c81f2e5ab25a84c1db6631e73760d0d43dd410597ff33e6ef",
+    "res/tray-icon.ico": "9569b212259a9e7c81f2e5ab25a84c1db6631e73760d0d43dd410597ff33e6ef"
+  },
+  "cmShowSites": {
+    "flutter/lib/main.dart::showCmWindow(": 2,
+    "flutter/lib/main.dart::windowOnTop(": 1,
+    "flutter/lib/main.dart::windowManager.show(": 4,
+    "flutter/lib/models/chat_model.dart::showCmWindow(": 1,
+    "flutter/lib/models/chat_model.dart::windowOnTop(": 2,
+    "flutter/lib/models/chat_model.dart::windowManager.show(": 2,
+    "flutter/lib/models/server_model.dart::showCmWindow(": 6,
+    "flutter/lib/models/server_model.dart::windowOnTop(": 2,
+    "src/common.rs::\"--cm\"": 1,
+    "src/core_main.rs::\"--cm\"": 1,
+    "src/platform/macos.rs::\"--cm\"": 1,
+    "src/server/connection.rs::\"--cm\"": 1,
+    "src/ui.rs::\"--cm\"": 2
+  },
+  "snapshotExtras": [
+    "docs/BASELINE.md",
+    "docs/BRANDING.md",
+    "docs/BUILD.md",
+    "scripts/generate_syntrix_icons.py"
+  ]
+}

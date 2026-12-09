@@ -1,0 +1,14 @@
+{
+  "artifact": "SYNTRIX-1.5.4-x64-portable.exe",
+  "version": "1.5.4",
+  "variant": "public",
+  "architecture": "x64",
+  "sha256": "6a697c9bff31bd75a649b6a69b4917c0205e78d25ca58626a4a01ec8fe357f05",
+  "runnerSha256": "cd1d1701ba5666c7e009caf1bb5ecf25d4ad379876f41e52c1e0e69627f25bc7",
+  "nativeLibrarySha256": "f98c0ba3b3ae144d0c1592561dcb3550a54345ada4ee53a25e34a1585953b218",
+  "flutterAotSha256": "402991682cbbb1e13c2d45df4d637c87a1719f66f10468657084d91dbc3e22f5",
+  "verifiedPayloadFiles": 91,
+  "cmVisibilityRegressionTestsPassed": 3,
+  "compactSessionIndicatorRemoved": true,
+  "manualRemoteSessionTested": false
+}
